@@ -104,27 +104,52 @@ struct RootView: View {
             if model.accountID == nil && !model.isDemo {
                 WelcomeView(showSignIn: $showSignIn)
             } else {
-                TabView(selection: $selectedTab) {
-                    ListDetailNavigation(placeholder: "Select an update", systemImage: "bell") { ActivityView().modifier(SchoolToolbar(showAccounts: $showAccounts)) }
-                        .tabItem { Label("Updates", systemImage: "bell") }.tag(0)
-                        // Unread updates for this account; nothing shows at zero.
-                        .badge(model.accountID.flatMap { notifier.unviewed[$0] } ?? 0)
-                    ListDetailNavigation(placeholder: "Select an assessment", systemImage: "checklist") { AssessmentsView().modifier(SchoolToolbar(showAccounts: $showAccounts)) }
-                        .tabItem { Label("Assessments", systemImage: "checklist") }.tag(1)
-                        .badge(model.unreadReportCount)
-                    NavigationStack { TimetableView().modifier(SchoolToolbar(showAccounts: $showAccounts)) }
-                        .tabItem { Label("Timetable", systemImage: "calendar") }.tag(2)
-                    // Reports are a part of Assessments (its third segment), leaving room for Lunch.
-                    if model.hasLunch {
-                        LunchView(showAccounts: $showAccounts)
-                            .tabItem { Label("Lunch", systemImage: "fork.knife") }.tag(5)
-                    }
-                }
-                .id(model.selectionVersion)
+                sections.id(model.selectionVersion)
             }
         }
     }
 
+    /// iOS 27's Tab API with `.sidebarAdaptable` gives iPhone Duo its side rail; earlier systems keep the bottom bar.
+    @ViewBuilder private var sections: some View {
+        if #available(iOS 27.0, *) {
+            TabView(selection: $selectedTab) {
+                // Unread updates for this account; nothing shows at zero.
+                Tab("Updates", systemImage: "bell", value: 0) { sectionContent(0) }
+                    .badge(model.accountID.flatMap { notifier.unviewed[$0] } ?? 0)
+                Tab("Assessments", systemImage: "checklist", value: 1) { sectionContent(1) }
+                    .badge(model.unreadReportCount)
+                Tab("Timetable", systemImage: "calendar", value: 2) { sectionContent(2) }
+                // Reports are a part of Assessments (its third segment), leaving room for Lunch.
+                if model.hasLunch {
+                    Tab("Lunch", systemImage: "fork.knife", value: 5) { sectionContent(5) }
+                }
+            }.tabViewStyle(.sidebarAdaptable)
+        } else {
+            TabView(selection: $selectedTab) {
+                sectionContent(0).tabItem { Label("Updates", systemImage: "bell") }.tag(0)
+                    .badge(model.accountID.flatMap { notifier.unviewed[$0] } ?? 0)
+                sectionContent(1).tabItem { Label("Assessments", systemImage: "checklist") }.tag(1)
+                    .badge(model.unreadReportCount)
+                sectionContent(2).tabItem { Label("Timetable", systemImage: "calendar") }.tag(2)
+                if model.hasLunch {
+                    sectionContent(5).tabItem { Label("Lunch", systemImage: "fork.knife") }.tag(5)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func sectionContent(_ section: Int) -> some View {
+        switch section {
+        case 0:
+            ListDetailNavigation(placeholder: "Select an update", systemImage: "bell") { ActivityView().modifier(SchoolToolbar(showAccounts: $showAccounts)) }
+        case 1:
+            ListDetailNavigation(placeholder: "Select an assessment", systemImage: "checklist") { AssessmentsView().modifier(SchoolToolbar(showAccounts: $showAccounts)) }
+        case 2:
+            NavigationStack { TimetableView().modifier(SchoolToolbar(showAccounts: $showAccounts)) }
+        default:
+            LunchView(showAccounts: $showAccounts)
+        }
+    }
 }
 
 struct WelcomeView: View {
@@ -203,7 +228,7 @@ struct SchoolToolbar: ViewModifier {
                         ForEach(schools) { school in
                             if schools.count > 1 { Section(school.name) { rows(for: school) } } else { rows(for: school) }
                         }
-                    } label: { Image(systemName: "person.2") }
+                    } label: { Label("Select child", systemImage: "person.2") }
                     .accessibilityLabel("Select child: \(model.child?.name ?? "None")")
                 }
             }
@@ -254,22 +279,36 @@ struct SchoolToolbar: ViewModifier {
     }
 }
 
+/// Reports and attachments read full screen: the tab bar hides beneath them, except on iPhone Duo, whose tabs are a
+/// side rail that takes no reading space and keeps the other sections a tap away.
+struct ReadingFullScreen: ViewModifier {
+    func body(content: Content) -> some View {
+        content.toolbar(Self.tabsAreSideRail ? .automatic : .hidden, for: .tabBar)
+    }
+    /// SwiftUI reports Duo's rail as `.bottomBar` (iOS 27.1, `tabBarPlacement` and `isTabViewSidebarAvailable` alike),
+    /// so recognise it by its squarer screen: about 2:3 open, against about 1:2 for other iPhones.
+    static var tabsAreSideRail: Bool {
+        guard UIDevice.current.userInterfaceIdiom == .phone,
+              let size = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.screen.bounds.size else { return false }
+        return min(size.width, size.height) / max(size.width, size.height) > 0.6
+    }
+}
+
 /// A list with its detail beside it on iPad (and other regular-width layouts), or a pushed stack on iPhone.
 /// The lists' existing `NavigationLink`s open in the detail column of the split view.
 struct ListDetailNavigation<List: View>: View {
     let placeholder: String
     let systemImage: String
     @ViewBuilder var list: () -> List
-    @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var columnVisibility: NavigationSplitViewVisibility = .all
+    @State private var preferredCompactColumn: NavigationSplitViewColumn = .sidebar
     var body: some View {
-        if sizeClass == .regular {
-            NavigationSplitView {
-                list().navigationSplitViewColumnWidth(min: 320, ideal: 380, max: 460)
-            } detail: {
-                ContentUnavailableView(placeholder, systemImage: systemImage)
-            }.navigationSplitViewStyle(.balanced)
-        } else {
-            NavigationStack { list() }
-        }
+        // A single container preserves the selected detail when Duo opens, closes, or resizes.
+        // NavigationSplitView supplies the collapsed stack's Back button and the expanded sidebar toggle.
+        NavigationSplitView(columnVisibility: $columnVisibility, preferredCompactColumn: $preferredCompactColumn) {
+            list().navigationSplitViewColumnWidth(min: 320, ideal: 380, max: 460)
+        } detail: {
+            ContentUnavailableView(placeholder, systemImage: systemImage)
+        }.navigationSplitViewStyle(.balanced)
     }
 }

@@ -23,7 +23,7 @@ its own: it talks only to your school and its canteen site, and card payments ha
 
 ## Run it
 
-Requires Xcode 26 or later and iOS 17 or later. Open `SEQTADisengage.xcodeproj`, choose the `SEQTADisengage`
+Requires Xcode 27.1 or later and iOS 17 or later (the iOS 27.1 SDK gives iPhone Duo its side rail of tabs). Open `SEQTADisengage.xcodeproj`, choose the `SEQTADisengage`
 scheme and a simulator, and run. Tap **Explore the demo** to try it with fictional data, no account needed.
 
 To run on a device, set your own team under Signing & Capabilities (and change the bundle and App Group
@@ -63,6 +63,11 @@ let account = try await client.signIn(.password(username: username, password: pa
 let children = try await client.children()
 let upcoming = try await client.upcomingAssessments(for: children[0])
 ```
+
+## Credits
+
+Thanks to [Brad Rees](https://github.com/bradrees) for iPhone Duo support: the side rail of tabs, detail views that survive
+opening and closing the Duo, and native toolbar controls.
 
 ## Independence
 
