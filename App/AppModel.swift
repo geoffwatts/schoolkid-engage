@@ -165,6 +165,8 @@ final class AppModel: ObservableObject {
         saved.webStoreID = webStoreID
         relay.accountID = saved.id
         try saveAccount(saved, client: client)
+        let id = saved.id
+        Task { await linkListedCanteen(for: id) }
     }
 
     private func saveAccount(_ saved: SavedAccount, client: SEQTAClient) throws {

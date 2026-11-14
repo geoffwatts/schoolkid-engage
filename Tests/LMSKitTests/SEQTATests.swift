@@ -438,3 +438,46 @@ final class SEQTATests: XCTestCase {
         XCTAssertEqual(body["date"].string, "2026-11-11"); XCTAssertEqual(body["student"], .null)
     }
 }
+
+final class SchoolDirectoryTests: XCTestCase {
+    private let json = Data(#"""
+    {"schools": [
+      {"name": "Banksia Ladies’ College", "location": "Banksia WA", "aliases": ["BLC"], "seqta": "https://engage.banksia.example", "msa": "msa.banksia.example"},
+      {"name": "Acacia Grammar", "seqta": "https://connect.acacia.example/"},
+      {"name": "Broken", "seqta": "http://insecure.example"}
+    ]}
+    """#.utf8)
+
+    func testSkipsBadListingsAndSortsByName() throws {
+        let directory = try SchoolDirectory(json: json)
+        XCTAssertEqual(directory.schools.map(\.name), ["Acacia Grammar", "Banksia Ladies’ College"])
+        XCTAssertEqual(directory.schools[0].seqta.url.absoluteString, "https://connect.acacia.example")
+    }
+
+    func testSearchesNamePlaceAliasAndAddress() throws {
+        let directory = try SchoolDirectory(json: json)
+        XCTAssertEqual(directory.search("ladies college").map(\.name), ["Banksia Ladies’ College"])
+        XCTAssertEqual(directory.search("blc").map(\.name), ["Banksia Ladies’ College"])
+        XCTAssertEqual(directory.search("Gram").map(\.name), ["Acacia Grammar"])
+        XCTAssertEqual(directory.search("acacia.example").map(\.name), ["Acacia Grammar"])
+        XCTAssertEqual(directory.search("wa").map(\.name), ["Banksia Ladies’ College"])
+        XCTAssertTrue(directory.search("college grammar").isEmpty)
+        XCTAssertTrue(directory.search("  ").isEmpty)
+        XCTAssertEqual(directory.listing(for: try School("https://engage.banksia.example"))?.msa, "msa.banksia.example")
+    }
+
+    func testTypedAddressAddsHTTPSButStaysStrict() throws {
+        XCTAssertEqual(try School(typed: " Engage.School.example ").url.absoluteString, "https://engage.school.example")
+        XCTAssertThrowsError(try School(typed: "http://school.example"))
+        XCTAssertThrowsError(try School(typed: "school.example/other"))
+    }
+
+    func testPublishedListParses() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../schools.json")
+        let data = try Data(contentsOf: url)
+        struct Raw: Decodable { let schools: [[String: JSONValueStub]] }
+        struct JSONValueStub: Decodable { init(from decoder: Decoder) throws {} }
+        let rawCount = try JSONDecoder().decode(Raw.self, from: data).schools.count
+        XCTAssertEqual(try SchoolDirectory(json: data).schools.count, rawCount, "every school in schools.json needs a valid https SEQTA address")
+    }
+}

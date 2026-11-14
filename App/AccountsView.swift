@@ -140,6 +140,8 @@ struct SignInView: View {
     @State private var showSchoolSignIn = false
     @State private var busy = false
     @State private var error: String?
+    /// The school chosen from the list, or the address typed in.
+    private var target: School? { SchoolPicker.school(for: school) }
     var body: some View {
         NavigationStack {
             List {
@@ -156,9 +158,7 @@ struct SignInView: View {
                         Section("Sign in to this school") { Text(parsed.school.url.absoluteString) }
                     }
                 } else {
-                    Section {
-                        TextField("https://engage.yourschool.edu.au", text: $school).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    } header: { Text("School portal") } footer: { Text("Use the SEQTA Engage address provided by your school.") }
+                    SchoolPicker(text: $school)
                     if method == "password" {
                     Section("Your account") {
                         TextField("Username", text: $username).textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -168,8 +168,10 @@ struct SignInView: View {
                 }
                 if method == "browser" {
                     Section {
-                        Button("Continue to school sign-in") { showSchoolSignIn = true }
-                            .disabled((try? School(school)) == nil)
+                        Button { showSchoolSignIn = true } label: {
+                            Text("Continue to school sign-in").font(.body.weight(.semibold)).frame(maxWidth: .infinity)
+                        }.buttonStyle(.borderedProminent).controlSize(.large).disabled(target == nil)
+                            .listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 4, trailing: 16))
                     } footer: { Text("Use this if your school signs you in through its own login page. A fresh private browser opens for each account. The reader opens automatically once your school confirms sign-in.") }
                 } else {
                 Section {
@@ -177,24 +179,103 @@ struct SignInView: View {
                         busy = true; error = nil
                         Task {
                             do {
-                                try await model.addAccount(school: school, username: username, password: password, setupLink: method == "link" ? setupLink : "")
+                                try await model.addAccount(school: target?.url.absoluteString ?? school, username: username, password: password, setupLink: method == "link" ? setupLink : "")
                                 password = ""; setupLink = ""; dismiss()
                             } catch { self.error = error.localizedDescription }
                             busy = false
                         }
-                    } label: { HStack { Text("Sign in"); Spacer(); if busy { ProgressView() } } }
-                        .disabled(busy || (method == "link" ? (try? SetupLink(setupLink)) == nil : (try? School(school)) == nil || username.isEmpty || password.isEmpty))
+                    } label: {
+                        HStack(spacing: 8) { Text("Sign in").font(.body.weight(.semibold)); if busy { ProgressView().tint(.white) } }.frame(maxWidth: .infinity)
+                    }.buttonStyle(.borderedProminent).controlSize(.large)
+                        .listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 4, trailing: 16))
+                        .disabled(busy || (method == "link" ? (try? SetupLink(setupLink)) == nil : target == nil || username.isEmpty || password.isEmpty))
                     if let error { Text(error).foregroundStyle(.red).font(.callout) }
                 } footer: { Text("Credentials go directly to the school shown above. Passwords and setup links are not saved; the app stores only your session in Keychain.") }
                 }
             }.listStyle(.plain).disabled(busy).navigationTitle("Connect school").navigationBarTitleDisplayMode(.inline)
                 .sheet(isPresented: $showSchoolSignIn) {
-                    if let target = try? School(school) {
+                    if let target {
                         SchoolSignInView(school: target, storeID: reuseStoreID ?? UUID()) { dismiss() }
                     }
                 }
                 .interactiveDismissDisabled(busy)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() }.disabled(busy) } }
+        }
+    }
+}
+
+/// Finds the school's SEQTA Engage address: search the shared list by name, or type the address. `text` holds what's
+/// typed until a school is picked, then that school's address.
+struct SchoolPicker: View {
+    @Binding var text: String
+    @ObservedObject private var store = SchoolDirectoryStore.shared
+    @FocusState private var focused: Bool
+
+    /// An address only counts once it has a dot, so a search word such as "mlc" isn't taken for a host.
+    static func school(for text: String) -> School? {
+        text.contains(".") ? try? School(typed: text) : nil
+    }
+    private var picked: SchoolListing? { Self.school(for: text).flatMap { store.directory.listing(for: $0) } }
+    private var matches: [SchoolListing] { picked == nil ? Array(store.directory.search(text).prefix(8)) : [] }
+
+    /// Typing an address rather than a name ("https…", "engage.…"): no "not listed" note while it's being typed.
+    private var typingAddress: Bool {
+        let t = text.trimmingCharacters(in: .whitespaces).lowercased()
+        return t.contains(".") || t.contains("/") || t.hasPrefix("http") || (t.count > 1 && "https://".hasPrefix(t))
+    }
+    private var note: String? {
+        guard picked == nil, matches.isEmpty, !text.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        if let typed = Self.school(for: text) { return "Signing in at \(typed.url.host ?? "")." }
+        if typingAddress { return nil }
+        return "Not listed yet. Type your school’s SEQTA Engage address instead."
+    }
+
+    var body: some View {
+        // The field's section never changes while typing (no footer, no rows coming and going): matches and notes go
+        // in the section below, so the field keeps the keyboard as results update.
+        Section {
+            if let picked {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(picked.name).font(.body.weight(.medium))
+                        Text(picked.seqta.url.host ?? "").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Change") { text = ""; focused = true }.buttonStyle(.borderless)
+                }.accessibilityIdentifier("picked-school")
+            } else {
+                TextField("School name or web address", text: $text)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.webSearch)
+                    .focused($focused).accessibilityIdentifier("school-search")
+                    // Ready to type as soon as the screen opens. A sheet takes focus only once it's finished
+                    // presenting, hence the short wait.
+                    .task {
+                        guard text.isEmpty else { return }
+                        try? await Task.sleep(for: .milliseconds(450))
+                        focused = true
+                    }
+            }
+        } header: {
+            // Fixed text, so the field's section never changes while typing.
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Your school")
+                Text("Search by name, or type your school’s SEQTA Engage address, such as engage.yourschool.edu.au.")
+                    .font(.subheadline).foregroundStyle(Color(.label).opacity(0.75)).textCase(nil)
+            }
+        }
+            .task { await store.refresh() }
+        if !matches.isEmpty || note != nil {
+            Section {
+                ForEach(matches) { listing in
+                    Button { text = listing.seqta.url.absoluteString; focused = false } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(listing.name).foregroundStyle(.primary)
+                            Text([listing.location, listing.seqta.url.host].compactMap { $0 }.joined(separator: " · "))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            } footer: { if let note { Text(note) } }
         }
     }
 }

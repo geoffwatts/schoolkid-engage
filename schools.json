@@ -1,0 +1,39 @@
+{
+  "schools": [
+    {
+      "name": "Aquinas College",
+      "location": "Salter Point WA",
+      "seqta": "https://parent.aquinas.wa.edu.au"
+    },
+    {
+      "name": "Methodist Ladies' College",
+      "location": "Claremont WA",
+      "aliases": [
+        "MLC"
+      ],
+      "seqta": "https://connect-p.mlc.wa.edu.au",
+      "msa": "https://msa.mlc.wa.edu.au/wp/"
+    },
+    {
+      "name": "Presbyterian Ladies' College",
+      "location": "Peppermint Grove WA",
+      "aliases": [
+        "PLC"
+      ],
+      "seqta": "https://engage.plc.wa.edu.au"
+    },
+    {
+      "name": "Scotch College",
+      "location": "Swanbourne WA",
+      "seqta": "https://coneqt-p.scotch.wa.edu.au"
+    },
+    {
+      "name": "St Hilda's Anglican School for Girls",
+      "location": "Mosman Park WA",
+      "aliases": [
+        "Saint Hilda's"
+      ],
+      "seqta": "https://engage.sthildas.wa.edu.au"
+    }
+  ]
+}

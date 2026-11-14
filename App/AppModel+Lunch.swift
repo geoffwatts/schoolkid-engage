@@ -130,6 +130,21 @@ extension AppModel {
         removeUnusedWebStores()
     }
 
+    /// After a school sign-in, connects the lunch-order site the school list gives for that school, in a hidden browser
+    /// through the account's own sign-in. Nothing is asked of the user: if the site wants more than the school's
+    /// sign-in, it's left for Accounts → Connect My Student Account, where the address is already filled in.
+    func linkListedCanteen(for id: UUID) async {
+        guard !isDemo, canteenLink(for: id) == nil, let account = accounts.first(where: { $0.id == id }),
+              let storeID = account.webStoreID,
+              let address = SchoolDirectoryStore.shared.directory.listing(for: account.school)?.msa,
+              let portal = try? MSAPortal(address) else { return }
+        webStoresInUse.insert(storeID)
+        defer { webStoresInUse.remove(storeID) }
+        guard let cookies = await CanteenBrowser.renew(portal: portal, storeID: storeID),
+              accountID == id, canteenLink(for: id) == nil else { return }
+        try? await linkCanteen(portal: portal, cookies: cookies, storeID: storeID)
+    }
+
     /// Deletes website data stores no saved account uses: from sign-ins that didn't finish, or removed accounts.
     func removeUnusedWebStores() {
         let used = Set(accounts.compactMap(\.webStoreID)).union(webStoresInUse)

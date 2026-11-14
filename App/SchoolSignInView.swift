@@ -88,11 +88,15 @@ struct SchoolSignInView: View {
                     Spacer()
                     if browser.loading { ProgressView().controlSize(.small).accessibilityIdentifier("school-login-progress") }
                 }.padding(12).background(.bar)
+                // Nothing sits below the page: the school's sign-in gets the whole screen, and a note shows here only
+                // while connecting or when something went wrong.
+                if finishing || (error ?? browser.error) != nil {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if finishing { Text("Connecting your school account…").font(.footnote) }
+                        if let message = error ?? browser.error { Text(message).font(.caption).foregroundStyle(.red).accessibilityIdentifier("school-login-error") }
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.bottom, 8).background(.bar)
+                }
                 SchoolWebView(browser: browser)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(finishing ? "Connecting your school account…" : "Sign in through your school. We’ll open the reader automatically when sign-in completes.").font(.footnote)
-                    if let message = error ?? browser.error { Text(message).font(.caption).foregroundStyle(.red).accessibilityIdentifier("school-login-error") }
-                }.frame(maxWidth: .infinity, alignment: .leading).padding(12).background(.bar)
             }.navigationTitle("School sign-in").navigationBarTitleDisplayMode(.inline)
                 .task(id: browser.sessionVersion) {
                     if browser.webView.url?.host == school.url.host { await finish(automatic: true) }

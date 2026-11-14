@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		03DF96DD26E69C172125B87D /* SchoolDayWidgetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A176E0DAB8B68FBB8798D7B /* SchoolDayWidgetView.swift */; };
 		184C1C0D774F9B66023273A4 /* LoadingIndicators.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8A2F47377243691AC0B5549 /* LoadingIndicators.swift */; };
+		1D433FEA1BD27CD7E5BB6E61 /* SchoolDirectoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B69F5E2BCC173AB251C9F1A /* SchoolDirectoryStore.swift */; };
 		2A401044684DC9486ECF6D10 /* RemindersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1DACC9D72F7E545975AA7C /* RemindersView.swift */; };
 		2DDD7B6DEB722D75BECF2002 /* LMSKit in Frameworks */ = {isa = PBXBuildFile; productRef = A88E6EB81267BCBD1F288802 /* LMSKit */; };
 		2EE6B169EEB4CF1B58DE09A3 /* AttachmentRotation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EFE23020D499CBB28B25176 /* AttachmentRotation.swift */; };
@@ -105,6 +106,7 @@
 		7C335806A8134483E3BDB4EC /* AppModel+Lunch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModel+Lunch.swift"; sourceTree = "<group>"; };
 		89589FA7645D9306AF4E8972 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		99ADDC303B7B85B841F50A14 /* CanteenFormHints.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanteenFormHints.swift; sourceTree = "<group>"; };
+		9B69F5E2BCC173AB251C9F1A /* SchoolDirectoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SchoolDirectoryStore.swift; sourceTree = "<group>"; };
 		9D47401B0A8448225E6EF8B5 /* AccountsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountsView.swift; sourceTree = "<group>"; };
 		9FD188A4D048A0BCB6BA73D8 /* SchoolDayWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SchoolDayWidget.swift; sourceTree = "<group>"; };
 		A8144309535DB6C146EEB372 /* LunchDemo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LunchDemo.swift; sourceTree = "<group>"; };
@@ -209,6 +211,7 @@
 				1C7BD21D88BEAD5A1F0237AC /* ReadingViews.swift */,
 				0CBC0AF0465194838FD1D2CB /* ReminderAlerts.swift */,
 				AB1DACC9D72F7E545975AA7C /* RemindersView.swift */,
+				9B69F5E2BCC173AB251C9F1A /* SchoolDirectoryStore.swift */,
 				C631358DDBBB6A947DCA18B7 /* SchoolSignInView.swift */,
 				CF6F3453C418DF73DBE08F07 /* SEQTADisengageApp.swift */,
 				ADFA66E4D0DA52DA2A07C298 /* TimetableScrollCapture.swift */,
@@ -414,6 +417,7 @@
 				2A401044684DC9486ECF6D10 /* RemindersView.swift in Sources */,
 				31F3DC8201A4F78ADE0CF350 /* SEQTADisengageApp.swift in Sources */,
 				FE1EEFFE47C537378271ED12 /* SchoolDayWidgetView.swift in Sources */,
+				1D433FEA1BD27CD7E5BB6E61 /* SchoolDirectoryStore.swift in Sources */,
 				B4D41B27A60634B8A45C1DF4 /* SchoolSignInView.swift in Sources */,
 				60EF6CA4646FD8C0A31AD792 /* TimetableScrollCapture.swift in Sources */,
 				621C519A4E86E62A33C4FE77 /* TimetableView.swift in Sources */,

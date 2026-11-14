@@ -212,6 +212,11 @@ struct CanteenSignInView: View {
             .navigationTitle("Lunch orders").navigationBarTitleDisplayMode(.inline)
             .interactiveDismissDisabled(finishing)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(finishing) } }
+            // A listed school's lunch-order site is filled in, so most people only tap Continue.
+            .onAppear {
+                if address.isEmpty, let school = model.account?.school,
+                   let msa = SchoolDirectoryStore.shared.directory.listing(for: school)?.msa { address = msa }
+            }
             .onDisappear {
                 if let storeID { model.webStoresInUse.remove(storeID) }
                 model.removeUnusedWebStores()
@@ -259,18 +264,24 @@ private struct CanteenLoginContent: View {
                     ProgressView().controlSize(.small).accessibilityIdentifier("canteen-login-progress")
                 }
             }.padding(12).background(.bar)
+            // As for school sign-in, the page gets the whole screen; a note shows only while connecting or on an error.
+            if finishing || (error ?? browser.error) != nil {
+                VStack(alignment: .leading, spacing: 4) {
+                    if finishing { Text("Connecting lunch orders…").font(.footnote) }
+                    if let message = error ?? browser.error {
+                        Text(message).font(.caption).foregroundStyle(.red).accessibilityIdentifier("canteen-login-error")
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.bottom, 8).background(.bar)
+            }
             CanteenWebView(browser: browser)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(finishing ? "Connecting lunch orders…" : "Sign in with your school account if asked. Lunch orders connect as soon as the portal opens.").font(.footnote)
-                if let message = error ?? browser.error {
-                    Text(message).font(.caption).foregroundStyle(.red).accessibilityIdentifier("canteen-login-error")
-                }
-                HStack {
-                    Button("Try again") { Task { await browser.open(browser.portal.accountsPage) } }
-                    Spacer()
-                    Button("Change address", action: changeAddress)
-                }.font(.footnote).disabled(finishing)
-            }.frame(maxWidth: .infinity, alignment: .leading).padding(12).background(.bar)
+        }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Button("Try again", systemImage: "arrow.clockwise") { Task { await browser.open(browser.portal.accountsPage) } }
+                    Button("Change address", systemImage: "pencil", action: changeAddress)
+                } label: { Label("More", systemImage: "ellipsis.circle") }.disabled(finishing)
+            }
         }
         .task { await browser.open(browser.portal.accountsPage) }
         .task(id: browser.signedInVersion) { if browser.signedInVersion > 0 { await finish() } }

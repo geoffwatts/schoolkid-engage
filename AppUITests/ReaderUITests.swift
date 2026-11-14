@@ -666,6 +666,7 @@ final class ReaderUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["canteen-login-error"].label.contains("My Student Account"))
         XCTAssertTrue(app.webViews.firstMatch.exists)
         capture("MSA sign-in browser")
+        app.buttons["More"].tap()
         app.buttons["Change address"].tap()
         XCTAssertTrue(address.waitForExistence(timeout: 5))
         XCTAssertEqual(address.value as? String, "example.com")
@@ -676,7 +677,7 @@ final class ReaderUITests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         app.buttons["Connect your school"].tap()
-        let portal = app.textFields["https://engage.yourschool.edu.au"]
+        let portal = app.textFields["school-search"]
         // A neutral address: this checks the sign-in browser opens and loads, without contacting any real school.
         portal.tap(); portal.typeText("https://example.com")
         XCTAssertEqual(portal.value as? String, "https://example.com")
