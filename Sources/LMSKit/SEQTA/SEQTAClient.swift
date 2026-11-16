@@ -69,9 +69,29 @@ public actor SEQTAClient {
     /// Clears this account's in-memory read cache. Explicit refresh should call this before loading.
     public func clearCache() { cache.removeAll(); fileCache.removeAll() }
 
-    /// Available children from the report selector. A school's permissions still govern every subsequent read.
+    /// Available children on this account. A school's permissions still govern every subsequent read.
+    /// The report selector names them, but a school can switch reports off (or have none on file), so the timetable's
+    /// person list and the subjects list, which name the same children, are asked in turn when it comes back empty.
     public func children() async throws -> [Child] {
-        try await request("load/reports", body: .object(["list": .bool(true)])).requiredArray().map(Child.init)
+        let sources: [(String, JSONValue)] = [
+            ("load/reports", .object(["list": .bool(true)])),
+            ("load/timetable", .object(["list": .bool(true)])),
+            ("load/subjects", .object([:]))
+        ]
+        var failure: Error?, answered = false
+        for (path, body) in sources {
+            do {
+                let listed = try await request(path, body: body).requiredArray().compactMap { try? Child(json: $0) }
+                answered = true
+                var seen = Set<String>()
+                let found = listed.filter { seen.insert($0.id).inserted }
+                if !found.isEmpty { return found }
+            } catch SEQTAError.authenticationRequired { throw SEQTAError.authenticationRequired
+            } catch is CancellationError { throw CancellationError()
+            } catch { failure = failure ?? error }
+        }
+        if !answered, let failure { throw failure }
+        return []
     }
 
     public func activity() async throws -> [ActivityItem] {

@@ -97,7 +97,7 @@ final class SEQTATests: XCTestCase {
     }
 
     func testTwoAccountsAtSameSchoolNeverShareCookies() async throws {
-        let reply = MockTransport.Reply(json: #"{"status":"200","payload":[]}"#)
+        let reply = MockTransport.Reply(json: #"{"status":"200","payload":[{"id":101,"name":"Alex"}]}"#)
         let transportA = MockTransport([reply]); let transportB = MockTransport([reply])
         let a = SEQTAClient(account: try account("cookie-a"), transport: transportA)
         let b = SEQTAClient(account: try account("cookie-b"), transport: transportB)
@@ -107,6 +107,37 @@ final class SEQTATests: XCTestCase {
         XCTAssertEqual(requestsB.first?.value(forHTTPHeaderField: "Cookie"), "JSESSIONID=cookie-b")
         await a.forgetSession()
         do { _ = try await a.children(); XCTFail() } catch { XCTAssertEqual(error as? SEQTAError, .authenticationRequired) }
+    }
+
+    func testChildrenComeFromTheTimetableWhenReportsListNoOne() async throws {
+        let transport = MockTransport([
+            .init(json: #"{"status":"200","payload":[]}"#),
+            .init(json: #"{"status":"200","payload":[{"id":101,"name":"Alex"},{"id":102,"name":"Sam"}]}"#)
+        ])
+        let client = SEQTAClient(account: try account(), transport: transport)
+        let children = try await client.children()
+        XCTAssertEqual(children.map(\.id), ["101", "102"])
+        let requests = await transport.captured()
+        XCTAssertEqual(requests.map { $0.url!.lastPathComponent }, ["reports", "timetable"])
+        XCTAssertEqual(requests[1].httpBody, Data(#"{"list":true}"#.utf8))
+    }
+
+    func testChildrenComeFromSubjectsWhenReportsAndTimetableAreRefused() async throws {
+        let transport = MockTransport([
+            .init(json: #"{"status":"500","payload":[]}"#),
+            .init(json: #"{"status":"200","payload":{}}"#),
+            .init(json: #"{"status":"200","payload":[{"id":"101","name":"Alex","terms":[]},{"id":"102","name":"Sam","terms":[]}]}"#)
+        ])
+        let client = SEQTAClient(account: try account(), transport: transport)
+        let children = try await client.children()
+        XCTAssertEqual(children.map(\.name), ["Alex", "Sam"])
+    }
+
+    func testChildrenStopAtAnExpiredSession() async throws {
+        let transport = MockTransport([.init(json: #"{"status":"200","payload":[]}"#), .init(json: #"{"status":"401","payload":[]}"#)])
+        let client = SEQTAClient(account: try account(), transport: transport)
+        do { _ = try await client.children(); XCTFail() } catch { XCTAssertEqual(error as? SEQTAError, .authenticationRequired) }
+        let requests = await transport.captured(); XCTAssertEqual(requests.count, 2)
     }
 
     func testApplicationLevelExpiryIsNotAnEmptyList() async throws {
