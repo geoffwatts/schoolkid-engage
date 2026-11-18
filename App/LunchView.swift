@@ -364,6 +364,7 @@ private struct LunchOrderView: View {
     @State private var menu: CanteenMenu
     @State private var order: CanteenOrder
     @State private var loadingAvailability = true
+    @State private var repeated = 0
     init(menu: CanteenMenu, account: CanteenAccount, day: CanteenDay, lastOrder: CanteenPastOrder?, draft: Binding<CanteenOrder?>, review: @escaping () -> Void) {
         self.account = account; self.day = day; self.lastOrder = lastOrder; _draft = draft; self.review = review
         _menu = State(initialValue: menu)
@@ -394,6 +395,7 @@ private struct LunchOrderView: View {
             if let repeatable {
                 Section {
                     Button {
+                        repeated += 1
                         order.lines = repeatable.map { item, line in
                             CanteenOrder.Line(groupID: item.groupID, itemID: item.id, name: item.name, price: item.price,
                                               quantity: min(line.quantity, item.maximumQuantity ?? line.quantity), note: item.takesNote ? line.note ?? "" : "")
@@ -405,6 +407,7 @@ private struct LunchOrderView: View {
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }.accessibilityIdentifier("lunch-repeat")
+                        .sensoryFeedback(.impact(weight: .light), trigger: repeated)
                 }
             }
             ForEach(groups) { group in
@@ -455,6 +458,8 @@ private struct ItemRow: View {
     private var index: Int? { order.lines.firstIndex { $0.itemID == item.id && $0.groupID == item.groupID } }
     private var quantity: Int { index.map { order.lines[$0].quantity } ?? 0 }
     private var limit: Int { min(item.maximumQuantity ?? 9, 9) }
+    /// Taps on this row's steppers, so filling the order another way doesn't tick every row.
+    @State private var step = (count: 0, up: true)
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -490,8 +495,10 @@ private struct ItemRow: View {
             }
         }.padding(.vertical, 2)
             .accessibilityElement(children: .contain)
+            .sensoryFeedback(trigger: step.count) { _, _ in step.up ? .increase : .decrease }
     }
     private func change(_ by: Int) {
+        step = (step.count + 1, by > 0)
         if let index {
             order.lines[index].quantity = max(0, min(limit, order.lines[index].quantity + by))
             if order.lines[index].quantity == 0 { order.lines.remove(at: index) }
@@ -599,6 +606,9 @@ private struct LunchReviewView: View {
             }
         }
         .navigationTitle(orderNumbers == nil ? "Review" : "Ordered").navigationBarTitleDisplayMode(.inline)
+        .sensoryFeedback(.success, trigger: orderNumbers) { old, new in old == nil && new != nil }
+        .sensoryFeedback(.error, trigger: error) { _, new in new != nil }
+        .sensoryFeedback(.warning, trigger: problems) { _, new in !new.isEmpty }
         .navigationBarBackButtonHidden(orderNumbers != nil || paying)
         .task { await verify() }
         .sheet(isPresented: $payingByCard) {

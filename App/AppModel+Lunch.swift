@@ -57,7 +57,11 @@ extension AppModel {
     /// Reloads the current account's lunch accounts and balances (what the header and Lunch tab show).
     func refreshLunch() async {
         guard hasLunch, let key = canteenKey, let service = canteenService else { return }
-        if let list = try? await withCanteenRenewal({ try await service.accounts() }) { canteenAccounts[key] = list; updateWidgetLunchBalance() }
+        guard let list = try? await withCanteenRenewal({ try await service.accounts() }) else { return }
+        // A balance that has gone up since it was last read is a top-up landing; say so.
+        let before = canteenAccounts[key] ?? []
+        if list.contains(where: { account in before.contains { $0.id == account.id && account.balance > $0.balance } }) { Haptics.success() }
+        canteenAccounts[key] = list; updateWidgetLunchBalance()
     }
 
     /// Runs a portal request. If the portal's sign-in has ended, renews it once, silently, through the account's data
@@ -128,6 +132,7 @@ extension AppModel {
         canteenCookieVersions[id] = await client.cookieVersion
         updateWidgetLunchBalance()
         removeUnusedWebStores()
+        Haptics.success()
     }
 
     /// After a school sign-in, connects the lunch-order site the school list gives for that school, in a hidden browser

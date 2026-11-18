@@ -37,7 +37,7 @@ struct SEQTADisengageApp: App {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { UpdateNotifier.shared.scheduleRefresh() }
-            if phase == .active { Task { await UpdateNotifier.shared.refreshAuthorization() } }
+            if phase == .active { model.reloadAccountsIfUnreadable(); Task { await UpdateNotifier.shared.refreshAuthorization() } }
         }
         .backgroundTask(.appRefresh(UpdateNotifier.refreshTaskID)) { await UpdateNotifier.shared.checkForUpdates() }
     }
@@ -188,12 +188,12 @@ struct SchoolToolbar: ViewModifier {
     /// A school's children, ticked when selected; a school that hasn't listed them yet offers itself instead.
     @ViewBuilder private func rows(for school: AppModel.SwitcherSchool) -> some View {
         if school.children.isEmpty, let account = school.account {
-            Button { model.open(account: account, child: nil) } label: {
+            Button { if model.accountID != account { Haptics.selection() }; model.open(account: account, child: nil) } label: {
                 if model.accountID == account { Label(school.name, systemImage: "checkmark") } else { Text(school.name) }
             }
         }
         ForEach(school.children) { choice in
-            Button { model.choose(choice) } label: {
+            Button { if !model.isSelected(choice) { Haptics.selection() }; model.choose(choice) } label: {
                 if model.isSelected(choice) { Label(choice.child.name, systemImage: "checkmark") } else { Text(choice.child.name) }
             }
         }

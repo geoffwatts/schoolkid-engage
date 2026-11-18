@@ -121,9 +121,30 @@ final class AppModel: ObservableObject {
     var webStoresInUse: Set<UUID> = []
     let demoCanteen = DemoCanteen()
 
+    /// True while the saved accounts couldn't be read (the app was launched while the device was locked, e.g. for a
+    /// background refresh or prewarming). They're read again on unlock, and nothing is saved over them until then.
+    private(set) var accountsUnreadable = false
+    private var unlockObserver: NSObjectProtocol?
+
     init() {
+        loadSavedAccounts()
+        unlockObserver = NotificationCenter.default.addObserver(forName: UIApplication.protectedDataDidBecomeAvailableNotification,
+                                                                object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.reloadAccountsIfUnreadable() }
+        }
+    }
+
+    /// Reads the saved accounts again if launch couldn't (the device was locked then).
+    func reloadAccountsIfUnreadable() {
+        guard accountsUnreadable, !isDemo else { return }
+        loadSavedAccounts()
+    }
+
+    private func loadSavedAccounts() {
         do {
             accounts = try store.load()
+            accountsUnreadable = false
+            if error?.hasPrefix("Could not access saved accounts") == true { error = nil }
             clients = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, SEQTAClient(account: $0, transport: ActivityTransport(expiry: SessionExpiryRelay(model: self, accountID: $0.id)))) })
             canteenLinks = loadCanteenLinks()
             for account in accounts { if let link = canteenLink(for: account.id) { canteenClients[account.id] = makeCanteenClient(link) } }
@@ -133,7 +154,10 @@ final class AppModel: ObservableObject {
                 _ = unreadItems.startTracking(in: "\(account.id.uuidString)/news")
             }
             saveReadState()
-        } catch { self.error = error.localizedDescription }
+        } catch let keychain as KeychainError where keychain.status == errSecInteractionNotAllowed {
+            // Locked: not an error to show, just not readable yet.
+            accountsUnreadable = true
+        } catch { accountsUnreadable = true; self.error = error.localizedDescription }
     }
 
     /// Saves a changed account (its website data store) without changing what's selected.
@@ -155,6 +179,7 @@ final class AppModel: ObservableObject {
         let saved = try await client.signIn(credentials)
         relay.accountID = saved.id
         try saveAccount(saved, client: client)
+        Haptics.success()
     }
 
     /// `webStoreID` is the website data store the school sign-in used; it stays with the account.
@@ -165,11 +190,15 @@ final class AppModel: ObservableObject {
         saved.webStoreID = webStoreID
         relay.accountID = saved.id
         try saveAccount(saved, client: client)
+        Haptics.success()
         let id = saved.id
         Task { await linkListedCanteen(for: id) }
     }
 
     private func saveAccount(_ saved: SavedAccount, client: SEQTAClient) throws {
+        // Never replace saved accounts that couldn't be read with a list holding only this one.
+        reloadAccountsIfUnreadable()
+        if accountsUnreadable { throw KeychainError(errSecInteractionNotAllowed) }
         var saved = saved
         let duplicates = accounts.filter { $0.school == saved.school && $0.personID == saved.personID }
         // Signing in again keeps the account's lunch-order link, and its data store if this sign-in didn't use one.
@@ -509,4 +538,13 @@ final class AppModel: ObservableObject {
 struct ClassTeacher: Equatable {
     let name: String
     let email: String
+}
+
+/// Haptics for what the model finishes after its screen may already have closed (a sign-in, a top-up landing), and for
+/// menu choices, which close as they're tapped. Views use `.sensoryFeedback` for their own state. Both follow the
+/// phone's System Haptics setting.
+@MainActor
+enum Haptics {
+    static func success() { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+    static func selection() { UISelectionFeedbackGenerator().selectionChanged() }
 }
